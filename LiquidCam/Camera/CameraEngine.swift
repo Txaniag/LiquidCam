@@ -129,7 +129,7 @@ final class CameraEngine: NSObject, ObservableObject {
         case .dual:
             return "双摄同拍"
         case .photo:
-            return singlePosition == .back ? "照片 · 后置" : "照片 · 前置"
+            return singlePosition == .back ? "后置" : "前置"
         }
     }
 

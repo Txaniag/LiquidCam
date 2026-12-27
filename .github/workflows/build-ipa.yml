@@ -55,6 +55,47 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build | tee "$RUNNER_TEMP/simulator-build.log"
 
+      - name: Smoke test launch in iOS Simulator
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          APP_PATH="$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/LiquidCam.app"
+          test -d "$APP_PATH"
+
+          SIMULATOR_UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          for runtime, devices in data["devices"].items():
+              if "iOS" not in runtime:
+                  continue
+              for device in devices:
+                  if device.get("isAvailable") and "iPhone" in device.get("name", ""):
+                      print(device["udid"])
+                      raise SystemExit(0)
+          raise SystemExit(1)
+          ')
+
+          echo "Simulator UDID: $SIMULATOR_UDID"
+          xcrun simctl boot "$SIMULATOR_UDID" || true
+          xcrun simctl bootstatus "$SIMULATOR_UDID" -b
+          xcrun simctl install "$SIMULATOR_UDID" "$APP_PATH"
+          xcrun simctl privacy "$SIMULATOR_UDID" grant camera com.txaniag.liquidcam || true
+          xcrun simctl launch "$SIMULATOR_UDID" com.txaniag.liquidcam
+          sleep 5
+          xcrun simctl io "$SIMULATOR_UDID" screenshot "$RUNNER_TEMP/simulator-smoke.png"
+          xcrun simctl terminate "$SIMULATOR_UDID" com.txaniag.liquidcam || true
+          xcrun simctl shutdown "$SIMULATOR_UDID" || true
+
+      - name: Upload simulator screenshot
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiquidCam-simulator-smoke
+          path: ${{ runner.temp }}/simulator-smoke.png
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Archive for iOS device (unsigned)
         run: |
           set -o pipefail
