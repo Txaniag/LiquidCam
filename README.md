@@ -24,10 +24,10 @@
 
 成品 Release：[Liquid Cam v1.0.0（未签名 IPA）](https://github.com/Txaniag/LiquidCam/releases/tag/v1.0.0-unsigned)
 
-当前 Release 对应提交 `38f59b4`，`LiquidCam-unsigned.ipa` 的 SHA-256：
+当前 Release 对应提交 `d917942`，`LiquidCam-unsigned.ipa` 的 SHA-256：
 
 ```text
-9e1acc5d856cf084a3ed34b25559fbd64bf70a6a39ecb5073a8d6f5ecadc05ab
+e68207ad4fa5911a1f56747af6844541699c2df687ff79b1be4cb24b483c00b7
 ```
 
 仓库包含两套工作流：
