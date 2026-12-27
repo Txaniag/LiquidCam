@@ -174,6 +174,7 @@ final class CameraEngine: NSObject, ObservableObject {
             let status = AVCaptureDevice.authorizationStatus(for: .video)
             authorizationStatus = status
             if status == .authorized {
+                guard !isConfiguring else { return }
                 if session == nil {
                     reconfigure()
                 } else {
@@ -424,7 +425,7 @@ final class CameraEngine: NSObject, ObservableObject {
     }
 
     private func reconfigure() {
-        guard authorizationStatus == .authorized else { return }
+        guard authorizationStatus == .authorized, !isConfiguring else { return }
 
         let mode = captureMode
         let single = singlePosition
@@ -489,10 +490,15 @@ final class CameraEngine: NSObject, ObservableObject {
             newSession.commitConfiguration()
         } catch {
             newSession.commitConfiguration()
+            let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             DispatchQueue.main.async { [weak self] in
                 self?.isConfiguring = false
                 self?.isSessionRunning = false
-                self?.errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                #if targetEnvironment(simulator)
+                self?.errorMessage = nil
+                #else
+                self?.errorMessage = message
+                #endif
             }
             return
         }

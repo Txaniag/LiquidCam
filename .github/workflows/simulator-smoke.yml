@@ -1,0 +1,123 @@
+name: Simulator Smoke Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Launch in iOS Simulator
+    runs-on: macos-26
+    timeout-minutes: 25
+    env:
+      PROJECT: LiquidCam.xcodeproj
+      SCHEME: LiquidCam
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build for iOS Simulator
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            build | tee "$RUNNER_TEMP/simulator-build.log"
+
+      - name: Boot simulator, launch app, and capture screenshot
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          APP_PATH="$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/LiquidCam.app"
+          test -d "$APP_PATH"
+
+          SIMULATOR_INFO=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+
+          data = json.load(sys.stdin)["devices"]
+          candidates = []
+          for runtime, devices in data.items():
+              for device in devices:
+                  name = device.get("name", "")
+                  if not device.get("isAvailable") or "iPhone" not in name:
+                      continue
+                  score = 0
+                  if "iOS-26-5" in runtime:
+                      score += 20
+                  elif "iOS-26" in runtime:
+                      score += 10
+                  if name == "iPhone 17 Pro":
+                      score += 5
+                  elif name == "iPhone 17":
+                      score += 3
+                  candidates.append((score, runtime, name, device["udid"]))
+
+          if not candidates:
+              raise SystemExit("No available iPhone simulator found")
+
+          _, runtime, name, udid = max(candidates)
+          print(udid)
+          print(name)
+          print(runtime)
+          ')
+
+          SIMULATOR_UDID=$(printf '%s\n' "$SIMULATOR_INFO" | sed -n '1p')
+          SIMULATOR_NAME=$(printf '%s\n' "$SIMULATOR_INFO" | sed -n '2p')
+          SIMULATOR_RUNTIME=$(printf '%s\n' "$SIMULATOR_INFO" | sed -n '3p')
+
+          echo "Simulator: $SIMULATOR_NAME ($SIMULATOR_UDID)"
+          echo "Runtime: $SIMULATOR_RUNTIME"
+
+          xcrun simctl boot "$SIMULATOR_UDID" || true
+          python3 - "$SIMULATOR_UDID" <<'PY'
+          import subprocess
+          import sys
+
+          try:
+              subprocess.run(
+                  ["xcrun", "simctl", "bootstatus", sys.argv[1], "-b"],
+                  check=True,
+                  timeout=360,
+              )
+          except subprocess.TimeoutExpired:
+              print("Simulator boot timed out after 360 seconds")
+              raise SystemExit(1)
+          PY
+
+          xcrun simctl install "$SIMULATOR_UDID" "$APP_PATH"
+          xcrun simctl privacy "$SIMULATOR_UDID" grant camera com.txaniag.liquidcam || true
+          xcrun simctl launch "$SIMULATOR_UDID" com.txaniag.liquidcam
+          sleep 6
+          xcrun simctl io "$SIMULATOR_UDID" screenshot "$RUNNER_TEMP/simulator-smoke.png"
+          xcrun simctl terminate "$SIMULATOR_UDID" com.txaniag.liquidcam || true
+          xcrun simctl shutdown "$SIMULATOR_UDID" || true
+
+      - name: Upload simulator screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiquidCam-simulator-smoke
+          path: ${{ runner.temp }}/simulator-smoke.png
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload simulator logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiquidCam-simulator-logs
+          path: ${{ runner.temp }}/simulator-build.log
+          if-no-files-found: ignore
+          retention-days: 7

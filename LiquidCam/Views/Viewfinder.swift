@@ -101,16 +101,28 @@ struct Viewfinder: View {
     }
 
     private var standbyPlaceholder: some View {
-        VStack(spacing: 10) {
-            Image(systemName: camera.errorMessage == nil ? "camera.aperture" : "camera.fill")
+        #if targetEnvironment(simulator)
+        let symbolName = "iphone"
+        let title = "请在 iPhone 真机上体验"
+        let subtitle = "模拟器没有摄像头；双摄同拍、实时取景与调色成片请连接真机"
+        #else
+        let symbolName = camera.errorMessage == nil ? "camera.aperture" : "camera.fill"
+        let title = camera.errorMessage == nil ? "正在启动相机…" : "相机暂不可用"
+        let subtitle = camera.errorMessage == nil
+            ? "首次启动可能需要一点时间"
+            : "请确认在 iPhone 真机上运行并允许相机权限"
+        #endif
+
+        return VStack(spacing: 10) {
+            Image(systemName: symbolName)
                 .font(.system(size: 30, weight: .medium))
                 .foregroundStyle(.white.opacity(0.84))
 
-            Text(camera.errorMessage == nil ? "正在启动相机…" : "相机暂不可用")
+            Text(title)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.white)
 
-            Text(camera.errorMessage == nil ? "首次启动可能需要一点时间" : "请确认在 iPhone 真机上运行并允许相机权限")
+            Text(subtitle)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.white.opacity(0.62))
                 .multilineTextAlignment(.center)
@@ -153,4 +165,3 @@ private struct ConfiguringOverlay: View {
         .accessibilityLabel("正在切换摄像头")
     }
 }
-
