@@ -22,19 +22,17 @@
 
 ## GitHub Actions 构建
 
-成品 Release：[Liquid Cam v1.0.0（未签名 IPA）](https://github.com/Txaniag/LiquidCam/releases/tag/v1.0.0-unsigned)
+每次推送到 `main`（跳过仅文档和设计稿改动）都会生成一个新的未签名 IPA Release，标签格式为 `build-<7位提交SHA>`，并自动设为 Latest。
 
-当前 Release 对应提交 `d917942`，`LiquidCam-unsigned.ipa` 的 SHA-256：
+最新成品：[Releases · Latest](https://github.com/Txaniag/LiquidCam/releases/latest)
 
-```text
-e68207ad4fa5911a1f56747af6844541699c2df687ff79b1be4cb24b483c00b7
-```
+在 Releases 页面按发布时间选择需要的版本；文件名包含短 SHA，便于对应源码提交。每个 Release 附带 `SHA-256` 校验文件和归档 Info.plist。
 
 仓库包含两套工作流：
 
 | 工作流 | 用途 | 产物 |
 | --- | --- | --- |
-| `Build Liquid Cam IPA` | 每次推送 `main` 自动构建，无需任何密钥 | `LiquidCam-unsigned.ipa` + SHA-256 + GitHub Release |
+| `Build Liquid Cam IPA` | 每次推送 `main` 自动构建，无需任何密钥 | `LiquidCam-unsigned-<短SHA>.ipa` + SHA-256 + 独立 GitHub Release |
 | `Build Signed IPA (optional)` | 手动触发，使用自己的 Apple 证书和描述文件签名 | `LiquidCam-development.ipa` / `ad-hoc` / `app-store-connect` |
 | `Simulator Smoke Test` | 手动触发，在 iOS 26 模拟器启动 App 并截图 | `simulator-smoke.png`、`simulator-palette.png` |
 
