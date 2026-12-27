@@ -290,7 +290,6 @@ final class CameraEngine: NSObject, ObservableObject {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
 
         let flashSnapshot = flash
-        let singlePositionSnapshot = singlePosition
 
         sessionQueue.async { [weak self] in
             guard let self else { return }
@@ -306,8 +305,7 @@ final class CameraEngine: NSObject, ObservableObject {
                 self.applyFlash(
                     flashSnapshot,
                     to: backSettings,
-                    position: .back,
-                    device: self.backInput?.device
+                    output: backOutput
                 )
                 let frontSettings = AVCapturePhotoSettings()
 
@@ -323,8 +321,7 @@ final class CameraEngine: NSObject, ObservableObject {
                 self.applyFlash(
                     flashSnapshot,
                     to: settings,
-                    position: singlePositionSnapshot,
-                    device: self.backInput?.device
+                    output: output
                 )
                 output.capturePhoto(with: settings, delegate: self)
             }
@@ -334,19 +331,20 @@ final class CameraEngine: NSObject, ObservableObject {
     private func applyFlash(
         _ flash: FlashSetting,
         to settings: AVCapturePhotoSettings,
-        position: CameraPosition,
-        device: AVCaptureDevice?
+        output: AVCapturePhotoOutput
     ) {
-        guard position == .back, device?.hasFlash == true else { return }
-
+        let desiredMode: AVCaptureDevice.FlashMode
         switch flash {
         case .off:
-            settings.flashMode = .off
+            desiredMode = .off
         case .auto:
-            settings.flashMode = .auto
+            desiredMode = .auto
         case .on:
-            settings.flashMode = .on
+            desiredMode = .on
         }
+
+        guard output.supportedFlashModes.contains(desiredMode) else { return }
+        settings.flashMode = desiredMode
     }
 
     private func installObservers() {
