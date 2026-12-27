@@ -354,7 +354,7 @@ final class CameraEngine: NSObject, ObservableObject {
 
         observers.append(
             center.addObserver(
-                forName: .AVCaptureSessionRuntimeError,
+                forName: AVCaptureSession.runtimeErrorNotification,
                 object: nil,
                 queue: .main
             ) { [weak self] notification in
@@ -373,7 +373,7 @@ final class CameraEngine: NSObject, ObservableObject {
 
         observers.append(
             center.addObserver(
-                forName: .AVCaptureSessionWasInterrupted,
+                forName: AVCaptureSession.wasInterruptedNotification,
                 object: nil,
                 queue: .main
             ) { [weak self] notification in
@@ -390,7 +390,7 @@ final class CameraEngine: NSObject, ObservableObject {
 
         observers.append(
             center.addObserver(
-                forName: .AVCaptureSessionInterruptionEnded,
+                forName: AVCaptureSession.interruptionEndedNotification,
                 object: nil,
                 queue: .main
             ) { [weak self] notification in

@@ -22,12 +22,16 @@
 
 ## GitHub Actions 构建
 
+成品 Release：[Liquid Cam v1.0.0（未签名 IPA）](https://github.com/Txaniag/LiquidCam/releases/tag/v1.0.0-unsigned)
+
 仓库包含两套工作流：
 
 | 工作流 | 用途 | 产物 |
 | --- | --- | --- |
 | `Build Liquid Cam IPA` | 每次推送 `main` 自动构建，无需任何密钥 | `LiquidCam-unsigned.ipa` + SHA-256 + GitHub Release |
 | `Build Signed IPA (optional)` | 手动触发，使用自己的 Apple 证书和描述文件签名 | `LiquidCam-development.ipa` / `ad-hoc` / `app-store-connect` |
+
+主工作流运行在 `macos-26`，使用 Xcode 26.6 与 iOS 26.5 SDK，最低部署版本为 iOS 26.0。
 
 未签名 IPA 不能直接安装到普通 iPhone，需要用 Sideloadly、AltStore、ESign、爱思助手等工具，使用你自己的 Apple ID 或开发者证书重签。
 
