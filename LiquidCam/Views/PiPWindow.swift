@@ -10,8 +10,8 @@ struct PiPWindow: View {
 
     private let pipSize = CGSize(width: 108, height: 144)
     private let horizontalInset: CGFloat = 16
-    private let topInset: CGFloat = 76
-    private let bottomInset: CGFloat = 222
+    private let topInset: CGFloat = 112
+    private let bottomInset: CGFloat = 250
 
     var body: some View {
         GeometryReader { proxy in
@@ -117,4 +117,3 @@ private struct PiPContent: View {
         .shadow(color: .black.opacity(0.38), radius: 18, y: 8)
     }
 }
-

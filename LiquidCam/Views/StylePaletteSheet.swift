@@ -33,21 +33,21 @@ struct StylePaletteSheet: View {
                 .padding(.bottom, 6)
 
             header
-                .padding(.horizontal, 20)
-                .padding(.bottom, 10)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 8)
                 .contentShape(Rectangle())
                 .gesture(sheetDragGesture)
 
             presetStrip
-                .padding(.bottom, 4)
+                .padding(.bottom, 6)
 
             PalettePad(camera: camera)
-                .frame(width: 288, height: 288)
+                .frame(width: 336, height: 336)
 
             IntensityControl(camera: camera)
                 .padding(.horizontal, 24)
                 .padding(.top, 2)
-                .padding(.bottom, 18)
+                .padding(.bottom, 14)
 
             Button(action: onClose) {
                 Text("完成")
@@ -59,7 +59,7 @@ struct StylePaletteSheet: View {
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 20)
-            .padding(.bottom, 18)
+            .padding(.bottom, 14)
             .accessibilityHint("关闭调色盘并返回相机")
         }
         .glassEffect(
@@ -106,7 +106,7 @@ struct StylePaletteSheet: View {
 
     private var presetStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 ForEach(StylePreset.allCases) { preset in
                     let isSelected = camera.style.matches(preset)
 
@@ -115,15 +115,15 @@ struct StylePaletteSheet: View {
                             camera.applyStylePreset(preset)
                         }
                     } label: {
-                        VStack(spacing: 7) {
+                        VStack(spacing: 5) {
                             StylePresetSwatch(preset: preset, selected: isSelected)
-                                .frame(width: 46, height: 46)
+                                .frame(width: 44, height: 44)
 
                             Text(preset.title)
                                 .font(.system(size: 12, weight: isSelected ? .bold : .semibold))
                                 .foregroundStyle(isSelected ? Color.white : Color.white.opacity(0.64))
                         }
-                        .frame(width: 56)
+                        .frame(width: 54)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -131,8 +131,8 @@ struct StylePaletteSheet: View {
                     .accessibilityValue(isSelected ? "已选择" : "")
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 4)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 2)
         }
     }
 
@@ -201,25 +201,28 @@ private struct StylePresetSwatch: View {
 private struct PalettePad: View {
     @ObservedObject var camera: CameraEngine
 
-    private let side: CGFloat = 236
-    private let inset: CGFloat = 18
+    private let canvas: CGFloat = 336
+    private let side: CGFloat = 292
+    private let inset: CGFloat = 22
 
     var body: some View {
+        let center = canvas / 2
+
         ZStack {
             padSurface
                 .frame(width: side, height: side)
-                .position(x: 144, y: 144)
+                .position(x: center, y: center)
 
             axisLabel("浓郁", rotation: 0)
-                .position(x: 144, y: 11)
+                .position(x: center, y: 10)
             axisLabel("柔和", rotation: 0)
-                .position(x: 144, y: 277)
+                .position(x: center, y: canvas - 10)
             axisLabel("清冷", rotation: -90)
-                .position(x: 11, y: 144)
+                .position(x: 10, y: center)
             axisLabel("暖调", rotation: 90)
-                .position(x: 277, y: 144)
+                .position(x: canvas - 10, y: center)
         }
-        .frame(width: 288, height: 288)
+        .frame(width: canvas, height: canvas)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("调色盘")
         .accessibilityValue(
@@ -307,13 +310,13 @@ private struct PalettePad: View {
                 .position(x: side / 2, y: side / 2)
 
             cornerLabel("清冷鲜明")
-                .position(x: 52, y: 23)
+                .position(x: 62, y: 24)
             cornerLabel("暖调鲜明")
-                .position(x: 184, y: 23)
+                .position(x: side - 62, y: 24)
             cornerLabel("清冷柔和")
-                .position(x: 52, y: 213)
+                .position(x: 62, y: side - 24)
             cornerLabel("暖调浓郁")
-                .position(x: 184, y: 213)
+                .position(x: side - 62, y: side - 24)
 
             ZStack {
                 Circle()

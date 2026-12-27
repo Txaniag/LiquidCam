@@ -232,12 +232,9 @@ struct TopToolbar: View {
                     .foregroundStyle(.white)
                     .lineLimit(1)
 
-                Image(systemName: "chevron.up")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.72))
             }
             .padding(.horizontal, 12)
-            .frame(height: 44)
+            .frame(minWidth: 44, minHeight: 44)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
