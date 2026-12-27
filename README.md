@@ -30,8 +30,11 @@
 | --- | --- | --- |
 | `Build Liquid Cam IPA` | 每次推送 `main` 自动构建，无需任何密钥 | `LiquidCam-unsigned.ipa` + SHA-256 + GitHub Release |
 | `Build Signed IPA (optional)` | 手动触发，使用自己的 Apple 证书和描述文件签名 | `LiquidCam-development.ipa` / `ad-hoc` / `app-store-connect` |
+| `Simulator Smoke Test` | 手动触发，在 iOS 26 模拟器启动 App 并截图 | `simulator-smoke.png`、`simulator-palette.png` |
 
 主工作流运行在 `macos-26`，使用 Xcode 26.6 与 iOS 26.5 SDK，最低部署版本为 iOS 26.0。
+
+模拟器没有摄像头，所以只验证编译、启动和 Liquid Glass 界面渲染；双摄会话、闪光灯和调色成片必须在真机上验证。
 
 未签名 IPA 不能直接安装到普通 iPhone，需要用 Sideloadly、AltStore、ESign、爱思助手等工具，使用你自己的 Apple ID 或开发者证书重签。
 
