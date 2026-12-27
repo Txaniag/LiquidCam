@@ -6,7 +6,7 @@ struct BottomControls: View {
     let onReviewTap: () -> Void
 
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 12) {
             ModeSwitcher(camera: camera)
 
             GlassEffectContainer(spacing: 24) {
@@ -24,20 +24,35 @@ struct BottomControls: View {
                         action: camera.capturePhoto
                     )
 
-                    Button(action: camera.swapCameras) {
-                        Image(systemName: "arrow.triangle.2.circlepath.camera.fill")
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 52, height: 52)
-                            .contentShape(Circle())
+                    VStack(spacing: 8) {
+                        Button(action: camera.swapCameras) {
+                            Image(systemName: "arrow.triangle.2.circlepath.camera.fill")
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 52, height: 52)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                        .disabled(camera.isConfiguring || camera.isCapturing)
+                        .opacity(camera.isConfiguring || camera.isCapturing ? 0.55 : 1)
+                        .accessibilityLabel(
+                            camera.captureMode == .dual ? "交换主画面与小窗" : "切换前后摄像头"
+                        )
+
+                        if camera.captureMode == .photo {
+                            Button(action: camera.stepZoom) {
+                                Text(camera.zoomDisplayLabel)
+                                    .font(.system(size: 12, weight: .bold).monospacedDigit())
+                                    .foregroundStyle(.white)
+                                    .frame(width: 52, height: 26)
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .glassEffect(.regular.tint(.black.opacity(0.24)), in: .capsule)
+                            .accessibilityLabel("当前变焦 \(camera.zoomDisplayLabel)，轻点循环切换")
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .circle)
-                    .disabled(camera.isConfiguring || camera.isCapturing)
-                    .opacity(camera.isConfiguring || camera.isCapturing ? 0.55 : 1)
-                    .accessibilityLabel(
-                        camera.captureMode == .dual ? "交换主画面与小窗" : "切换前后摄像头"
-                    )
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 .padding(.horizontal, 4)

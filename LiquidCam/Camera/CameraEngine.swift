@@ -37,6 +37,10 @@ private final class PendingCapture {
     let style: PhotoStyle
     let pipCorner: PiPCorner
     let flash: FlashSetting
+    let format: CaptureFormat
+    let quality: CaptureQuality
+    let lensLabel: String
+    let zoomLabel: String
     let expectedCount: Int
     var primaryImage: UIImage?
     var secondaryImage: UIImage?
@@ -47,13 +51,21 @@ private final class PendingCapture {
         primaryPosition: CameraPosition,
         style: PhotoStyle,
         pipCorner: PiPCorner,
-        flash: FlashSetting
+        flash: FlashSetting,
+        format: CaptureFormat,
+        quality: CaptureQuality,
+        lensLabel: String,
+        zoomLabel: String
     ) {
         self.mode = mode
         self.primaryPosition = primaryPosition
         self.style = style
         self.pipCorner = pipCorner
         self.flash = flash
+        self.format = format
+        self.quality = quality
+        self.lensLabel = lensLabel
+        self.zoomLabel = zoomLabel
         self.expectedCount = mode == .dual ? 2 : 1
     }
 }
@@ -76,6 +88,29 @@ final class CameraEngine: NSObject, ObservableObject {
     @Published private(set) var statusMessage: String?
     @Published var errorMessage: String?
     @Published private(set) var isMultiCamSupported = AVCaptureMultiCamSession.isMultiCamSupported
+    @Published private(set) var availableLenses: [LensOption] = []
+    @Published private(set) var selectedLens: CameraLens = .wide
+    @Published private(set) var qualityOptions: [QualityOption] = []
+    @Published private(set) var selectedQuality: CaptureQuality = .standard
+    @Published var captureFormat: CaptureFormat = .heif
+    @Published private(set) var zoomFactor: CGFloat = 1
+    @Published private(set) var focusIndicator: FocusIndicator?
+    @Published private(set) var focusMode: AVCaptureDevice.FocusMode = .continuousAutoFocus
+
+    var zoomDisplayLabel: String {
+        if zoomFactor < 1.05 {
+            return String(format: "%.1fx", zoomFactor)
+        }
+        return "\(Int(zoomFactor.rounded()))x"
+    }
+
+    var selectedQualityOption: QualityOption? {
+        qualityOptions.first { $0.quality == selectedQuality }
+    }
+
+    var selectedLensLabel: String {
+        availableLenses.first { $0.lens == selectedLens }?.label ?? "1x"
+    }
 
     private let sessionQueue = DispatchQueue(label: "com.txaniag.liquidcam.session")
     private let photoQueue = DispatchQueue(label: "com.txaniag.liquidcam.photo", qos: .userInitiated)
@@ -89,6 +124,7 @@ final class CameraEngine: NSObject, ObservableObject {
     private var singlePhotoOutput: AVCapturePhotoOutput?
     private var pendingCapture: PendingCapture?
     private var observers: [NSObjectProtocol] = []
+    private var activePreviewLayer: AVCaptureVideoPreviewLayer?
 
     private struct DualSetupResult {
         let backInput: AVCaptureDeviceInput
@@ -265,6 +301,139 @@ final class CameraEngine: NSObject, ObservableObject {
         statusMessage = nil
     }
 
+    func focus(atPreviewPoint point: CGPoint, previewSize: CGSize) {
+        guard previewSize.width > 0, previewSize.height > 0 else { return }
+        guard let devicePoint = previewPointToDevicePoint(point, previewSize: previewSize) else {
+            return
+        }
+        focusOnDevicePoint(devicePoint, previewSize: previewSize)
+    }
+
+    private func focusOnDevicePoint(_ devicePoint: CGPoint, previewSize: CGSize) {
+        guard captureMode == .photo, !isConfiguring else { return }
+
+        sessionQueue.async { [weak self] in
+            guard let self,
+                  let device = self.backInput?.device,
+                  device.isFocusPointOfInterestSupported else {
+                return
+            }
+
+            do {
+                try device.lockForConfiguration()
+                if device.isFocusModeSupported(.autoFocus) {
+                    device.focusMode = .autoFocus
+                }
+                device.focusPointOfInterest = devicePoint
+
+                if device.isExposurePointOfInterestSupported {
+                    device.exposurePointOfInterest = devicePoint
+                    if device.isExposureModeSupported(.autoExposure) {
+                        device.exposureMode = .autoExposure
+                    }
+                }
+                device.unlockForConfiguration()
+
+                DispatchQueue.main.async {
+                    self.focusMode = .autoFocus
+                    self.showFocusIndicator(
+                        FocusIndicator(
+                            id: UUID(),
+                            point: self.indicatorPoint(for: devicePoint, previewSize: previewSize),
+                            locked: false
+                        )
+                    )
+                }
+            } catch {
+                return
+            }
+        }
+    }
+
+    func lockFocus() {
+        guard captureMode == .photo else { return }
+
+        sessionQueue.async { [weak self] in
+            guard let self, let device = self.backInput?.device else { return }
+
+            do {
+                try device.lockForConfiguration()
+                if device.isFocusModeSupported(.locked) {
+                    device.focusMode = .locked
+                }
+                if device.isExposureModeSupported(.locked) {
+                    device.exposureMode = .locked
+                }
+                device.unlockForConfiguration()
+
+                DispatchQueue.main.async {
+                    self.focusMode = .locked
+                    if let current = self.focusIndicator {
+                        self.showFocusIndicator(
+                            FocusIndicator(id: current.id, point: current.point, locked: true)
+                        )
+                    }
+                }
+            } catch {
+                return
+            }
+        }
+    }
+
+    func setLens(_ lens: CameraLens) {
+        guard captureMode == .photo,
+              !isConfiguring,
+              !isCapturing,
+              selectedLens != lens,
+              availableLenses.contains(where: { $0.lens == lens }) else {
+            return
+        }
+
+        selectedLens = lens
+        zoomFactor = 1
+        UISelectionFeedbackGenerator().selectionChanged()
+        reconfigure()
+    }
+
+    func setZoom(_ requested: CGFloat) {
+        guard captureMode == .photo, !isConfiguring, let device = backInput?.device else { return }
+        let value = min(max(requested, 1), min(device.maxAvailableVideoZoomFactor, 10))
+        zoomFactor = value
+
+        sessionQueue.async { [weak self] in
+            guard let self, let device = self.backInput?.device else { return }
+            do {
+                try device.lockForConfiguration()
+                device.videoZoomFactor = value
+                device.unlockForConfiguration()
+            } catch {
+                return
+            }
+        }
+    }
+
+    func stepZoom() {
+        let steps: [CGFloat] = [1, 2, 3, 5, 10]
+        let next = steps.first { $0 > zoomFactor + 0.2 } ?? 1
+        setZoom(next)
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    func setQuality(_ quality: CaptureQuality) {
+        guard quality != selectedQuality else { return }
+        selectedQuality = quality
+        applyQualityToActiveOutput()
+    }
+
+    func setCaptureFormat(_ format: CaptureFormat) {
+        guard format != captureFormat else { return }
+        guard captureFormatAvailable(format) else {
+            errorMessage = "当前设备不支持 \(format.title)"
+            return
+        }
+        captureFormat = format
+    }
+
     func capturePhoto() {
         guard !isCapturing, !isConfiguring else { return }
         guard isSessionRunning else {
@@ -279,7 +448,11 @@ final class CameraEngine: NSObject, ObservableObject {
             primaryPosition: primary,
             style: style,
             pipCorner: pipCorner,
-            flash: flash
+            flash: flash,
+            format: captureFormat,
+            quality: selectedQuality,
+            lensLabel: mode == .dual ? "广角" : selectedLensLabel,
+            zoomLabel: zoomDisplayLabel
         )
 
         captureLock.lock()
@@ -302,13 +475,13 @@ final class CameraEngine: NSObject, ObservableObject {
                     return
                 }
 
-                let backSettings = AVCapturePhotoSettings()
+                let backSettings = self.makePhotoSettings(for: backOutput)
                 self.applyFlash(
                     flashSnapshot,
                     to: backSettings,
                     output: backOutput
                 )
-                let frontSettings = AVCapturePhotoSettings()
+                let frontSettings = self.makePhotoSettings(for: frontOutput)
 
                 backOutput.capturePhoto(with: backSettings, delegate: self)
                 frontOutput.capturePhoto(with: frontSettings, delegate: self)
@@ -318,13 +491,108 @@ final class CameraEngine: NSObject, ObservableObject {
                     return
                 }
 
-                let settings = AVCapturePhotoSettings()
+                let settings = self.makePhotoSettings(for: output)
                 self.applyFlash(
                     flashSnapshot,
                     to: settings,
                     output: output
                 )
                 output.capturePhoto(with: settings, delegate: self)
+            }
+        }
+    }
+
+    private func makePhotoSettings(for output: AVCapturePhotoOutput) -> AVCapturePhotoSettings {
+        if captureFormat == .heif,
+           output.availablePhotoFileTypes.contains(.heic),
+           output.availablePhotoCodecTypes.contains(.hevc) {
+            return AVCapturePhotoSettings(
+                format: [
+                    AVVideoCodecKey: AVVideoCodecType.hevc,
+                    AVVideoCompressionPropertiesKey: [
+                        AVVideoQualityKey: selectedQuality == .maximum ? 1.0 : 0.92
+                    ]
+                ]
+            )
+        }
+
+        return AVCapturePhotoSettings(
+            format: [
+                AVVideoCodecKey: AVVideoCodecType.jpeg,
+                AVVideoCompressionPropertiesKey: [
+                    AVVideoQualityKey: 0.95
+                ]
+            ]
+        )
+    }
+
+    private func applyQualityToActiveOutput() {
+        let dimensions = selectedQualityOption?.dimensions ?? CaptureQuality.standard.targetDimensions
+
+        sessionQueue.async { [weak self] in
+            guard let self else { return }
+            self.singlePhotoOutput?.maxPhotoDimensions = dimensions
+            self.backPhotoOutput?.maxPhotoDimensions = dimensions
+            self.frontPhotoOutput?.maxPhotoDimensions = dimensions
+        }
+    }
+
+    private func captureFormatAvailable(_ format: CaptureFormat) -> Bool {
+        guard let output = activePhotoOutput() else { return format == .jpeg }
+        let fileType: AVFileType = format == .heif ? .heic : .jpeg
+        return output.availablePhotoFileTypes.contains(fileType)
+    }
+
+    private func activePhotoOutput() -> AVCapturePhotoOutput? {
+        if captureMode == .dual {
+            return mainPosition == .back ? backPhotoOutput : frontPhotoOutput
+        }
+        return singlePhotoOutput
+    }
+
+    private func indicatorPoint(for devicePoint: CGPoint, previewSize: CGSize) -> CGPoint {
+        guard previewSize.width > 0, previewSize.height > 0 else {
+            return CGPoint(x: previewSize.width / 2, y: previewSize.height / 2)
+        }
+
+        if captureMode == .photo, let layer = activePreviewLayer {
+            return layer.layerPoint(
+                forCaptureDevicePointOfInterest: devicePoint
+            )
+        }
+
+        return CGPoint(
+            x: devicePoint.x * previewSize.width,
+            y: devicePoint.y * previewSize.height
+        )
+    }
+
+    private func previewPointToDevicePoint(_ point: CGPoint, previewSize: CGSize) -> CGPoint? {
+        if captureMode == .photo, let layer = activePreviewLayer {
+            let devicePoint = layer.captureDevicePointConverted(fromLayerPoint: point)
+            return CGPoint(
+                x: min(max(devicePoint.x, 0), 1),
+                y: min(max(devicePoint.y, 0), 1)
+            )
+        }
+
+        let x = min(max(point.x / previewSize.width, 0), 1)
+        let y = min(max(point.y / previewSize.height, 0), 1)
+        return CGPoint(x: x, y: y)
+    }
+
+    private func showFocusIndicator(_ indicator: FocusIndicator) {
+        focusIndicator = indicator
+
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
+            guard let self,
+                  self.focusIndicator?.id == indicator.id,
+                  self.focusMode == .autoFocus else {
+                return
+            }
+            withAnimation(.easeOut(duration: 0.22)) {
+                self.focusIndicator = nil
             }
         }
     }
@@ -454,6 +722,7 @@ final class CameraEngine: NSObject, ObservableObject {
         backPhotoOutput = nil
         frontPhotoOutput = nil
         singlePhotoOutput = nil
+        activePreviewLayer = nil
 
         let newSession: AVCaptureSession
         if mode == .dual {
@@ -484,8 +753,12 @@ final class CameraEngine: NSObject, ObservableObject {
             } else {
                 let result = try configureSingleSession(newSession, position: singlePosition)
                 newBackLayer = result.preview
-                newBackInput = result.input
                 newSinglePhoto = result.photo
+                if singlePosition == .back {
+                    newBackInput = result.input
+                } else {
+                    newFrontInput = result.input
+                }
             }
             newSession.commitConfiguration()
         } catch {
@@ -509,6 +782,21 @@ final class CameraEngine: NSObject, ObservableObject {
         backPhotoOutput = newBackPhoto
         frontPhotoOutput = newFrontPhoto
         singlePhotoOutput = newSinglePhoto
+        activePreviewLayer = newBackLayer
+
+        let lensOptions = discoverBackLenses()
+        if !lensOptions.contains(where: { $0.lens == selectedLens }) {
+            selectedLens = .wide
+        }
+        let optionDimensions = qualityOptionsFor(singlePhotoOutput: newSinglePhoto, backOutput: newBackPhoto)
+        if !optionDimensions.contains(where: { $0.quality == selectedQuality }) {
+            selectedQuality = optionDimensions.last?.quality ?? .standard
+        }
+        newSinglePhoto?.maxPhotoDimensions = optionDimensions
+            .first { $0.quality == selectedQuality }?
+            .dimensions ?? CaptureQuality.standard.targetDimensions
+
+        applyZoomOnQueue(to: selectedLens == .wide ? zoomFactor : 1, device: newBackInput?.device)
 
         newSession.startRunning()
 
@@ -516,9 +804,58 @@ final class CameraEngine: NSObject, ObservableObject {
             guard let self else { return }
             self.backPreviewLayer = newBackLayer
             self.frontPreviewLayer = newFrontLayer
+            self.availableLenses = lensOptions
+            self.qualityOptions = optionDimensions
+            self.zoomFactor = self.selectedLens == .wide ? self.zoomFactor : 1
             self.isConfiguring = false
             self.isSessionRunning = newSession.isRunning
             self.statusMessage = nil
+        }
+    }
+
+    private func discoverBackLenses() -> [LensOption] {
+        let discovery = AVCaptureDevice.DiscoverySession(
+            deviceTypes: [.builtInUltraWideCamera, .builtInWideAngleCamera, .builtInTelephotoCamera],
+            mediaType: .video,
+            position: .back
+        )
+        let types = Set(discovery.devices.map(\.deviceType))
+
+        var options: [LensOption] = []
+        if types.contains(.builtInUltraWideCamera) {
+            options.append(LensOption(lens: .ultraWide, label: ".5", baseZoom: 1))
+        }
+        options.append(LensOption(lens: .wide, label: "1x", baseZoom: 1))
+        if types.contains(.builtInTelephotoCamera) {
+            options.append(LensOption(lens: .telephoto, label: "2x", baseZoom: 1))
+        }
+        return options
+    }
+
+    private func qualityOptionsFor(singlePhotoOutput: AVCapturePhotoOutput?, backOutput: AVCapturePhotoOutput?) -> [QualityOption] {
+        guard let output = singlePhotoOutput ?? backOutput else {
+            return [QualityOption(quality: .standard, dimensions: CaptureQuality.standard.targetDimensions)]
+        }
+        let supported = output.supportedMaxPhotoDimensions
+        return CaptureQuality.allCases.compactMap { quality in
+            if let match = supported.first(where: { $0.width == quality.targetDimensions.width && $0.height == quality.targetDimensions.height }) {
+                return QualityOption(quality: quality, dimensions: match)
+            }
+            if quality == .standard, let fallback = supported.min(by: { $0.width < $1.width }) {
+                return QualityOption(quality: quality, dimensions: fallback)
+            }
+            return nil
+        }
+    }
+
+    private func applyZoomOnQueue(to factor: CGFloat, device: AVCaptureDevice?) {
+        guard let device else { return }
+        do {
+            try device.lockForConfiguration()
+            device.videoZoomFactor = min(max(factor, 1), min(device.maxAvailableVideoZoomFactor, 10))
+            device.unlockForConfiguration()
+        } catch {
+            return
         }
     }
 
@@ -635,11 +972,7 @@ final class CameraEngine: NSObject, ObservableObject {
         session.sessionPreset = .photo
 
         let avPosition: AVCaptureDevice.Position = position == .back ? .back : .front
-        guard let device = AVCaptureDevice.default(
-            .builtInWideAngleCamera,
-            for: .video,
-            position: avPosition
-        ) else {
+        guard let device = captureDevice(for: position) else {
             throw CameraEngineError.cameraUnavailable
         }
 
@@ -681,6 +1014,26 @@ final class CameraEngine: NSObject, ObservableObject {
         )
 
         return SingleSetupResult(input: input, photo: photo, preview: preview)
+    }
+
+    private func captureDevice(for position: CameraPosition) -> AVCaptureDevice? {
+        if position == .back {
+            return AVCaptureDevice.default(
+                selectedLens.deviceType,
+                for: .video,
+                position: .back
+            ) ?? AVCaptureDevice.default(
+                .builtInWideAngleCamera,
+                for: .video,
+                position: .back
+            )
+        }
+
+        return AVCaptureDevice.default(
+            .builtInWideAngleCamera,
+            for: .video,
+            position: .front
+        )
     }
 
     private func addConnection(
@@ -778,6 +1131,10 @@ final class CameraEngine: NSObject, ObservableObject {
                 primaryOriginal: primaryOriginal,
                 secondaryOriginal: capture.secondaryImage,
                 styleName: capture.style.displayName,
+                formatName: capture.format.title,
+                qualityLabel: self.qualityLabel(for: capture.quality),
+                lensLabel: capture.lensLabel,
+                zoomLabel: capture.zoomLabel,
                 mode: capture.mode,
                 createdAt: Date(),
                 savedToAlbum: false
@@ -785,6 +1142,10 @@ final class CameraEngine: NSObject, ObservableObject {
 
             self.saveToLibrary(photo)
         }
+    }
+
+    private func qualityLabel(for quality: CaptureQuality) -> String {
+        qualityOptions.first { $0.quality == quality }?.label ?? quality.title
     }
 
     private func saveToLibrary(_ photo: CapturedPhoto) {
@@ -807,11 +1168,11 @@ final class CameraEngine: NSObject, ObservableObject {
 
             self.fetchOrCreateAlbum { album in
                 if let album {
-                    self.saveImages(images, to: album) { success in
+                    self.saveImages(images, to: album, format: self.captureFormat) { success in
                         self.completeSaving(photo: photo, saved: success)
                     }
                 } else {
-                    self.saveImagesWithoutAlbum(images) { success in
+                    self.saveImagesWithoutAlbum(images, format: self.captureFormat) { success in
                         self.completeSaving(photo: photo, saved: success)
                     }
                 }
@@ -857,16 +1218,21 @@ final class CameraEngine: NSObject, ObservableObject {
     private func saveImages(
         _ images: [UIImage],
         to album: PHAssetCollection,
+        format: CaptureFormat,
         completion: @escaping (Bool) -> Void
     ) {
+        let encoded = encode(images, format: format)
         PHPhotoLibrary.shared().performChanges {
             guard let albumRequest = PHAssetCollectionChangeRequest(for: album) else { return }
 
             var placeholders: [PHObjectPlaceholder] = []
-            for image in images {
-                guard let data = image.jpegData(compressionQuality: 0.96) else { continue }
+            for (data, _) in encoded {
                 let request = PHAssetCreationRequest.forAsset()
-                request.addResource(with: .photo, data: data, options: nil)
+                request.addResource(
+                    with: .photo,
+                    data: data,
+                    options: PHAssetResourceCreationOptions()
+                )
                 if let placeholder = request.placeholderForCreatedAsset {
                     placeholders.append(placeholder)
                 }
@@ -880,16 +1246,29 @@ final class CameraEngine: NSObject, ObservableObject {
 
     private func saveImagesWithoutAlbum(
         _ images: [UIImage],
+        format: CaptureFormat,
         completion: @escaping (Bool) -> Void
     ) {
+        let encoded = encode(images, format: format)
         PHPhotoLibrary.shared().performChanges {
-            for image in images {
-                guard let data = image.jpegData(compressionQuality: 0.96) else { continue }
+            for (data, _) in encoded {
                 let request = PHAssetCreationRequest.forAsset()
                 request.addResource(with: .photo, data: data, options: nil)
             }
         } completionHandler: { success, _ in
             completion(success)
+        }
+    }
+
+    private func encode(_ images: [UIImage], format: CaptureFormat) -> [(Data, String)] {
+        images.compactMap { image in
+            if format == .heif, let data = image.heifData(quality: 0.94) {
+                return (data, "public.heic")
+            }
+            if let data = image.jpegData(compressionQuality: 0.96) {
+                return (data, "public.jpeg")
+            }
+            return nil
         }
     }
 

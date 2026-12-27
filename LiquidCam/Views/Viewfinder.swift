@@ -5,9 +5,12 @@ struct Viewfinder: View {
     @ObservedObject var camera: CameraEngine
     let onOpenStyle: () -> Void
     let onOpenReview: () -> Void
+    let onOpenSettings: () -> Void
 
     @State private var flashOpacity: Double = 0
     @State private var lastFlashToken = 0
+    @State private var pinchStartZoom: CGFloat?
+    @State private var viewportSize: CGSize = .zero
 
     private var mainLayer: AVCaptureVideoPreviewLayer? {
         if camera.captureMode == .dual {
@@ -26,11 +29,25 @@ struct Viewfinder: View {
     }
 
     var body: some View {
+        GeometryReader { proxy in
+            content(viewport: proxy.size)
+                .onAppear {
+                    viewportSize = proxy.size
+                }
+                .onChange(of: proxy.size) { _, newValue in
+                    viewportSize = newValue
+                }
+        }
+    }
+
+    private func content(viewport: CGSize) -> some View {
         ZStack {
             Color.black
 
             PreviewLayerView(layer: mainLayer)
                 .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .gesture(previewGestures(viewport: viewport))
 
             StylePreviewOverlay(style: camera.style)
                 .ignoresSafeArea()
@@ -66,12 +83,23 @@ struct Viewfinder: View {
                 PiPWindow(camera: camera, layer: layer, pipPosition: position)
             }
 
+            FocusOverlay(indicator: camera.focusIndicator, viewportSize: viewport)
+
             VStack(spacing: 0) {
                 TopToolbar(camera: camera, onStyleTap: onOpenStyle)
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
 
+                LensSwitcher(camera: camera)
+                    .padding(.top, 10)
+                    .transition(.opacity)
+
                 Spacer()
+
+                if camera.captureMode == .photo {
+                    LensZoomBar(camera: camera, onOpenSettings: onOpenSettings)
+                        .padding(.bottom, 12)
+                }
 
                 BottomControls(camera: camera, onReviewTap: onOpenReview)
                     .padding(.horizontal, 20)
@@ -98,6 +126,35 @@ struct Viewfinder: View {
         .onAppear {
             lastFlashToken = camera.shutterFlashToken
         }
+    }
+
+    private func previewGestures(viewport: CGSize) -> some Gesture {
+        SimultaneousGesture(
+            SpatialTapGesture()
+                .onEnded { value in
+                    guard camera.captureMode == .photo else { return }
+                    camera.focus(
+                        atPreviewPoint: value.location,
+                        previewSize: viewport
+                    )
+                },
+            pinchToZoom
+        )
+    }
+
+    private var pinchToZoom: some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                guard camera.captureMode == .photo else { return }
+                let start = pinchStartZoom ?? camera.zoomFactor
+                if pinchStartZoom == nil {
+                    pinchStartZoom = start
+                }
+                camera.setZoom(start * value.magnification)
+            }
+            .onEnded { _ in
+                pinchStartZoom = nil
+            }
     }
 
     private var standbyPlaceholder: some View {

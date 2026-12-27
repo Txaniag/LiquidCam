@@ -5,6 +5,7 @@ struct CameraScreen: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var showStyleSheet = false
+    @State private var showSettingsSheet = false
     @State private var showReview = false
     @State private var toastMessage: String?
     @State private var toastTask: Task<Void, Never>?
@@ -17,7 +18,8 @@ struct CameraScreen: View {
                 Viewfinder(
                     camera: camera,
                     onOpenStyle: openStyleSheet,
-                    onOpenReview: { showReview = true }
+                    onOpenReview: { showReview = true },
+                    onOpenSettings: { showSettingsSheet = true }
                 )
                 .transition(.opacity)
             } else {
@@ -41,6 +43,16 @@ struct CameraScreen: View {
                 StylePaletteSheet(camera: camera, onClose: closeStyleSheet)
                     .zIndex(10)
                     .transition(.opacity)
+            }
+
+            if showSettingsSheet {
+                PhotoSettingsSheet(camera: camera, onClose: {
+                    withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) {
+                        showSettingsSheet = false
+                    }
+                })
+                .zIndex(12)
+                .transition(.opacity)
             }
 
             if showReview, let photo = camera.lastCapture {

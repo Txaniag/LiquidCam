@@ -97,24 +97,34 @@ struct PhotoReviewView: View {
     }
 
     private var infoBar: some View {
-        HStack(spacing: 12) {
-            Label(photo.styleName, systemImage: "paintpalette.fill")
-
-            Spacer(minLength: 8)
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                infoChip(photo.formatName)
+                infoChip(photo.qualityLabel)
+                infoChip("\(photo.lensLabel) \(photo.zoomLabel)")
+                infoChip(photo.styleName)
+            }
 
             Label(
                 photo.savedToAlbum ? "已存入 Liquid Cam 相册" : "仅保留在本次预览",
                 systemImage: photo.savedToAlbum ? "checkmark.circle.fill" : "exclamationmark.circle.fill"
             )
-            .foregroundStyle(photo.savedToAlbum ? Color.white : AppTheme.accent)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(photo.savedToAlbum ? Color.white.opacity(0.82) : AppTheme.accent)
         }
-        .font(.system(size: 12, weight: .semibold))
-        .foregroundStyle(.white.opacity(0.92))
-        .lineLimit(1)
-        .minimumScaleFactor(0.78)
-        .padding(.horizontal, 16)
-        .frame(height: 46)
-        .glassEffect(.regular.tint(.black.opacity(0.28)), in: .capsule)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .glassEffect(.regular.tint(.black.opacity(0.28)), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private func infoChip(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(.white.opacity(0.92))
+            .padding(.horizontal, 8)
+            .frame(height: 24)
+            .background(.white.opacity(0.12), in: Capsule())
+            .lineLimit(1)
     }
 }
 
@@ -127,4 +137,3 @@ struct ActivityShareSheet: UIViewControllerRepresentable {
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
-

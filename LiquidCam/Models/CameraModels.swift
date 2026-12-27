@@ -155,7 +155,112 @@ struct CapturedPhoto: Identifiable {
     let primaryOriginal: UIImage
     let secondaryOriginal: UIImage?
     let styleName: String
+    let formatName: String
+    let qualityLabel: String
+    let lensLabel: String
+    let zoomLabel: String
     let mode: CaptureMode
     let createdAt: Date
     var savedToAlbum: Bool
+}
+
+enum CameraLens: String, CaseIterable, Identifiable {
+    case ultraWide
+    case wide
+    case telephoto
+
+    var id: String { rawValue }
+
+    var deviceType: AVCaptureDevice.DeviceType {
+        switch self {
+        case .ultraWide: return .builtInUltraWideCamera
+        case .wide: return .builtInWideAngleCamera
+        case .telephoto: return .builtInTelephotoCamera
+        }
+    }
+}
+
+struct LensOption: Identifiable, Equatable {
+    let lens: CameraLens
+    let label: String
+    let baseZoom: CGFloat
+
+    var id: String { lens.rawValue }
+}
+
+enum CaptureFormat: String, CaseIterable, Identifiable {
+    case heif
+    case jpeg
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .heif: return "HEIF"
+        case .jpeg: return "JPEG"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .heif: return "高效压缩"
+        case .jpeg: return "兼容性最好"
+        }
+    }
+
+    var codec: AVVideoCodecType {
+        switch self {
+        case .heif: return .hevc
+        case .jpeg: return .jpeg
+        }
+    }
+
+    var uniformTypeIdentifier: String {
+        switch self {
+        case .heif: return "public.heic"
+        case .jpeg: return "public.jpeg"
+        }
+    }
+}
+
+enum CaptureQuality: String, CaseIterable, Identifiable {
+    case standard
+    case high
+    case maximum
+
+    var id: String { rawValue }
+
+    var targetDimensions: CMVideoDimensions {
+        switch self {
+        case .standard: return CMVideoDimensions(width: 4032, height: 3024)
+        case .high: return CMVideoDimensions(width: 5712, height: 4284)
+        case .maximum: return CMVideoDimensions(width: 8064, height: 6048)
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .standard: return "标准"
+        case .high: return "高画质"
+        case .maximum: return "最高"
+        }
+    }
+}
+
+struct QualityOption: Identifiable, Equatable {
+    let quality: CaptureQuality
+    let dimensions: CMVideoDimensions
+
+    var id: String { quality.rawValue }
+
+    var label: String {
+        let megapixels = Double(dimensions.width) * Double(dimensions.height) / 1_000_000
+        return "\(Int(megapixels.rounded()))MP"
+    }
+}
+
+struct FocusIndicator: Equatable, Identifiable {
+    let id: UUID
+    let point: CGPoint
+    let locked: Bool
 }
