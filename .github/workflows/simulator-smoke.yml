@@ -99,14 +99,15 @@ jobs:
 
           xcrun simctl install "$SIMULATOR_UDID" "$APP_PATH"
           xcrun simctl privacy "$SIMULATOR_UDID" grant camera com.txaniag.liquidcam || true
-          xcrun simctl launch "$SIMULATOR_UDID" com.txaniag.liquidcam
-          sleep 6
-          xcrun simctl io "$SIMULATOR_UDID" screenshot "$RUNNER_TEMP/simulator-smoke.png"
-          xcrun simctl terminate "$SIMULATOR_UDID" com.txaniag.liquidcam || true
 
           xcrun simctl launch "$SIMULATOR_UDID" com.txaniag.liquidcam --demo-palette
-          sleep 4
+          sleep 10
           xcrun simctl io "$SIMULATOR_UDID" screenshot "$RUNNER_TEMP/simulator-palette.png"
+          xcrun simctl terminate "$SIMULATOR_UDID" com.txaniag.liquidcam || true
+
+          xcrun simctl launch "$SIMULATOR_UDID" com.txaniag.liquidcam
+          sleep 10
+          xcrun simctl io "$SIMULATOR_UDID" screenshot "$RUNNER_TEMP/simulator-smoke.png"
           xcrun simctl terminate "$SIMULATOR_UDID" com.txaniag.liquidcam || true
           xcrun simctl shutdown "$SIMULATOR_UDID" || true
 
