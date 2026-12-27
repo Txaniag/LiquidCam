@@ -8,79 +8,67 @@ struct StylePaletteSheet: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let sheetWidth = proxy.size.width
+            let maxSheetHeight = proxy.size.height * 0.54
+            let widthCap = sheetWidth - 96
+            let heightCap = maxSheetHeight - 180
+            let padSize = max(160, min(widthCap, heightCap, 244))
+
             ZStack(alignment: .bottom) {
-                Color.black.opacity(0.46)
+                Color.black.opacity(0.30)
                     .ignoresSafeArea()
                     .onTapGesture(perform: onClose)
                     .accessibilityHidden(true)
 
-                panel
-                    .frame(maxWidth: 440)
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, max(proxy.safeAreaInsets.bottom, 12) + 4)
+                panel(padSize: padSize)
+                    .frame(width: sheetWidth)
                     .offset(y: max(0, sheetOffset))
                     .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .ignoresSafeArea(edges: .bottom)
             }
         }
     }
 
-    private var panel: some View {
-        VStack(spacing: 0) {
-            Capsule()
-                .fill(.white.opacity(0.42))
-                .frame(width: 36, height: 5)
-                .padding(.top, 10)
-                .padding(.bottom, 6)
+    private func panel(padSize: CGFloat) -> some View {
+        VStack(spacing: 8) {
+            VStack(spacing: 8) {
+                Capsule()
+                    .fill(.white.opacity(0.42))
+                    .frame(width: 36, height: 5)
 
-            header
-                .padding(.horizontal, 24)
-                .padding(.bottom, 8)
-                .contentShape(Rectangle())
-                .gesture(sheetDragGesture)
+                header
+            }
+            .padding(.top, 8)
+            .contentShape(Rectangle())
+            .gesture(sheetDragGesture)
 
             presetStrip
-                .padding(.bottom, 6)
 
-            PalettePad(camera: camera)
-                .frame(width: 336, height: 336)
+            PalettePad(camera: camera, size: padSize)
 
             IntensityControl(camera: camera)
-                .padding(.horizontal, 24)
-                .padding(.top, 2)
-                .padding(.bottom, 14)
-
-            Button(action: onClose) {
-                Text("完成")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.black)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 52)
-                    .background(.white, in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 20)
-            .padding(.bottom, 14)
-            .accessibilityHint("关闭调色盘并返回相机")
         }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 20)
         .glassEffect(
-            .regular.tint(.black.opacity(0.38)),
-            in: RoundedRectangle(cornerRadius: 36, style: .continuous)
+            .regular.tint(.black.opacity(0.46)),
+            in: UnevenRoundedRectangle(
+                topLeadingRadius: 30,
+                bottomLeadingRadius: 0,
+                bottomTrailingRadius: 0,
+                topTrailingRadius: 30,
+                style: .continuous
+            )
         )
-        .shadow(color: .black.opacity(0.35), radius: 30, y: 16)
+        .shadow(color: .black.opacity(0.30), radius: 20, y: 10)
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("摄影风格")
-                    .font(.system(size: 22, weight: .bold))
-                    .tracking(-0.5)
-                    .foregroundStyle(.white)
-
-                Text("拖动色盘，实时调整色温与影调")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.64))
-            }
+        HStack(spacing: 10) {
+            Text("摄影风格")
+                .font(.system(size: 20, weight: .bold))
+                .tracking(-0.4)
+                .foregroundStyle(.white)
 
             Spacer(minLength: 8)
 
@@ -90,23 +78,32 @@ struct StylePaletteSheet: View {
                 }
             } label: {
                 Text("还原")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.92))
-                    .padding(.horizontal, 14)
-                    .frame(height: 36)
-                    .background(.white.opacity(0.13), in: Capsule())
-                    .overlay {
-                        Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 1)
-                    }
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.78))
+                    .padding(.horizontal, 10)
+                    .frame(height: 32)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("还原为自然风格")
+
+            Button(action: onClose) {
+                Text("完成")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 14)
+                    .frame(height: 32)
+                    .background(.white, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("关闭调色盘并返回相机")
         }
+        .frame(height: 32)
     }
 
     private var presetStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: 3) {
                 ForEach(StylePreset.allCases) { preset in
                     let isSelected = camera.style.matches(preset)
 
@@ -115,15 +112,16 @@ struct StylePaletteSheet: View {
                             camera.applyStylePreset(preset)
                         }
                     } label: {
-                        VStack(spacing: 5) {
+                        VStack(spacing: 4) {
                             StylePresetSwatch(preset: preset, selected: isSelected)
-                                .frame(width: 44, height: 44)
+                                .frame(width: 38, height: 38)
 
                             Text(preset.title)
-                                .font(.system(size: 12, weight: isSelected ? .bold : .semibold))
-                                .foregroundStyle(isSelected ? Color.white : Color.white.opacity(0.64))
+                                .font(.system(size: 11, weight: isSelected ? .bold : .semibold))
+                                .foregroundStyle(isSelected ? Color.white : Color.white.opacity(0.62))
+                                .lineLimit(1)
                         }
-                        .frame(width: 54)
+                        .frame(width: 46)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -131,9 +129,10 @@ struct StylePaletteSheet: View {
                     .accessibilityValue(isSelected ? "已选择" : "")
                 }
             }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 2)
+            .padding(.horizontal, 2)
+            .padding(.vertical, 1)
         }
+        .frame(height: 58)
     }
 
     private var sheetDragGesture: some Gesture {
@@ -142,7 +141,7 @@ struct StylePaletteSheet: View {
                 sheetOffset = max(0, value.translation.height)
             }
             .onEnded { value in
-                if value.translation.height > 100 || value.predictedEndTranslation.height > 220 {
+                if value.translation.height > 80 || value.predictedEndTranslation.height > 180 {
                     onClose()
                 } else {
                     withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
@@ -171,16 +170,12 @@ private struct StylePresetSwatch: View {
             Circle()
                 .fill(
                     RadialGradient(
-                        colors: [.white.opacity(0.68), .white.opacity(0)],
+                        colors: [.white.opacity(0.62), .white.opacity(0)],
                         center: UnitPoint(x: 0.28, y: 0.22),
                         startRadius: 1,
-                        endRadius: 32
+                        endRadius: 26
                     )
                 )
-
-            Circle()
-                .strokeBorder(.white.opacity(0.22), lineWidth: 1)
-                .padding(4)
         }
         .overlay {
             Circle()
@@ -190,9 +185,9 @@ private struct StylePresetSwatch: View {
                 )
         }
         .shadow(
-            color: selected ? Color.white.opacity(0.28) : Color.black.opacity(0.20),
-            radius: selected ? 10 : 5,
-            y: selected ? 3 : 2
+            color: selected ? Color.white.opacity(0.24) : Color.black.opacity(0.18),
+            radius: selected ? 8 : 4,
+            y: 2
         )
         .scaleEffect(selected ? 1.06 : 1)
     }
@@ -200,29 +195,121 @@ private struct StylePresetSwatch: View {
 
 private struct PalettePad: View {
     @ObservedObject var camera: CameraEngine
+    let size: CGFloat
 
-    private let canvas: CGFloat = 336
-    private let side: CGFloat = 292
-    private let inset: CGFloat = 22
+    private var cornerRadius: CGFloat { max(20, size * 0.10) }
 
     var body: some View {
-        let center = canvas / 2
+        let inset = max(14, size * 0.075)
+        let usable = size - inset * 2
+        let normalizedX = min(max((camera.style.temperature + 1) / 2, 0), 1)
+        let normalizedY = min(max(1 - (camera.style.tone + 1) / 2, 0), 1)
+        let handlePoint = CGPoint(
+            x: inset + CGFloat(normalizedX) * usable,
+            y: inset + CGFloat(normalizedY) * usable
+        )
 
         ZStack {
-            padSurface
-                .frame(width: side, height: side)
-                .position(x: center, y: center)
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(
+                    MeshGradient(
+                        width: 2,
+                        height: 2,
+                        points: [
+                            [0, 0], [1, 0],
+                            [0, 1], [1, 1]
+                        ],
+                        colors: [
+                            Color(red: 0.20, green: 0.72, blue: 0.98),
+                            Color(red: 1.00, green: 0.55, blue: 0.28),
+                            Color(red: 0.62, green: 0.70, blue: 0.88),
+                            Color(red: 0.82, green: 0.43, blue: 0.44)
+                        ]
+                    )
+                )
 
-            axisLabel("浓郁", rotation: 0)
-                .position(x: center, y: 10)
-            axisLabel("柔和", rotation: 0)
-                .position(x: center, y: canvas - 10)
-            axisLabel("清冷", rotation: -90)
-                .position(x: 10, y: center)
-            axisLabel("暖调", rotation: 90)
-                .position(x: canvas - 10, y: center)
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [.white.opacity(0.24), .clear, .black.opacity(0.16)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+
+            Path { path in
+                path.move(to: CGPoint(x: size / 2, y: 12))
+                path.addLine(to: CGPoint(x: size / 2, y: size - 12))
+                path.move(to: CGPoint(x: 12, y: size / 2))
+                path.addLine(to: CGPoint(x: size - 12, y: size / 2))
+            }
+            .stroke(.white.opacity(0.22), style: StrokeStyle(lineWidth: 1, dash: [4, 5]))
+
+            Circle()
+                .strokeBorder(.white.opacity(0.40), lineWidth: 1)
+                .frame(width: size * 0.06, height: size * 0.06)
+
+            ZStack {
+                Circle()
+                    .fill(.white.opacity(0.22))
+                    .frame(width: size * 0.11, height: size * 0.11)
+
+                Circle()
+                    .fill(.white)
+                    .frame(width: size * 0.083, height: size * 0.083)
+                    .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
+
+                Circle()
+                    .strokeBorder(Color.black.opacity(0.26), lineWidth: 1.5)
+                    .frame(width: size * 0.05, height: size * 0.05)
+
+                Circle()
+                    .fill(Color.black.opacity(0.70))
+                    .frame(width: size * 0.016, height: size * 0.016)
+            }
+            .position(handlePoint)
+
+            cornerLabel("清冷鲜明")
+                .position(x: size * 0.27, y: 16)
+            cornerLabel("暖调鲜明")
+                .position(x: size * 0.73, y: 16)
+            cornerLabel("清冷柔和")
+                .position(x: size * 0.27, y: size - 16)
+            cornerLabel("暖调浓郁")
+                .position(x: size * 0.73, y: size - 16)
+
+            axisLabel("浓郁")
+                .position(x: size / 2, y: size * 0.10)
+            axisLabel("柔和")
+                .position(x: size / 2, y: size * 0.90)
+            axisLabel("清冷")
+                .rotationEffect(.degrees(-90))
+                .position(x: size * 0.10, y: size / 2)
+            axisLabel("暖调")
+                .rotationEffect(.degrees(90))
+                .position(x: size * 0.90, y: size / 2)
         }
-        .frame(width: canvas, height: canvas)
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .strokeBorder(.white.opacity(0.34), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.22), radius: 14, y: 8)
+        .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    let rawX = (value.location.x - inset) / usable
+                    let rawY = (value.location.y - inset) / usable
+                    let x = min(max(rawX, 0), 1)
+                    let y = min(max(rawY, 0), 1)
+                    camera.updatePalette(
+                        temperature: Double(x) * 2 - 1,
+                        tone: 1 - Double(y) * 2
+                    )
+                }
+        )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("调色盘")
         .accessibilityValue(
@@ -247,133 +334,20 @@ private struct PalettePad: View {
         }
     }
 
-    private var padSurface: some View {
-        let usable = side - inset * 2
-        let normalizedX = min(max((camera.style.temperature + 1) / 2, 0), 1)
-        let normalizedY = min(max(1 - (camera.style.tone + 1) / 2, 0), 1)
-        let handlePoint = CGPoint(
-            x: inset + CGFloat(normalizedX) * usable,
-            y: inset + CGFloat(normalizedY) * usable
-        )
-
-        return ZStack {
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .fill(
-                    MeshGradient(
-                        width: 2,
-                        height: 2,
-                        points: [
-                            [0, 0], [1, 0],
-                            [0, 1], [1, 1]
-                        ],
-                        colors: [
-                            Color(red: 0.20, green: 0.72, blue: 0.98),
-                            Color(red: 1.00, green: 0.55, blue: 0.28),
-                            Color(red: 0.62, green: 0.70, blue: 0.88),
-                            Color(red: 0.82, green: 0.43, blue: 0.44)
-                        ]
-                    )
-                )
-
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [.white.opacity(0.26), .clear, .black.opacity(0.18)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [.white.opacity(0.26), .clear],
-                        center: .center,
-                        startRadius: 2,
-                        endRadius: 86
-                    )
-                )
-                .frame(width: 170, height: 170)
-                .blur(radius: 8)
-
-            Path { path in
-                path.move(to: CGPoint(x: side / 2, y: 14))
-                path.addLine(to: CGPoint(x: side / 2, y: side - 14))
-                path.move(to: CGPoint(x: 14, y: side / 2))
-                path.addLine(to: CGPoint(x: side - 14, y: side / 2))
-            }
-            .stroke(.white.opacity(0.24), style: StrokeStyle(lineWidth: 1, dash: [4, 5]))
-
-            Circle()
-                .strokeBorder(.white.opacity(0.44), lineWidth: 1)
-                .frame(width: 20, height: 20)
-                .position(x: side / 2, y: side / 2)
-
-            cornerLabel("清冷鲜明")
-                .position(x: 62, y: 24)
-            cornerLabel("暖调鲜明")
-                .position(x: side - 62, y: 24)
-            cornerLabel("清冷柔和")
-                .position(x: 62, y: side - 24)
-            cornerLabel("暖调浓郁")
-                .position(x: side - 62, y: side - 24)
-
-            ZStack {
-                Circle()
-                    .fill(.white.opacity(0.24))
-                    .frame(width: 42, height: 42)
-
-                Circle()
-                    .fill(.white)
-                    .frame(width: 32, height: 32)
-                    .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
-
-                Circle()
-                    .strokeBorder(Color.black.opacity(0.28), lineWidth: 2)
-                    .frame(width: 20, height: 20)
-
-                Circle()
-                    .fill(Color.black.opacity(0.72))
-                    .frame(width: 6, height: 6)
-            }
-            .position(handlePoint)
-        }
-        .frame(width: side, height: side)
-        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .strokeBorder(.white.opacity(0.38), lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.25), radius: 18, y: 10)
-        .contentShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { value in
-                    let rawX = (value.location.x - inset) / usable
-                    let rawY = (value.location.y - inset) / usable
-                    let x = min(max(rawX, 0), 1)
-                    let y = min(max(rawY, 0), 1)
-                    camera.updatePalette(
-                        temperature: Double(x) * 2 - 1,
-                        tone: 1 - Double(y) * 2
-                    )
-                }
-        )
-    }
-
-    private func axisLabel(_ title: String, rotation: Double) -> some View {
+    private func axisLabel(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: 11, weight: .bold))
-            .tracking(1.2)
-            .foregroundStyle(.white.opacity(0.62))
-            .rotationEffect(.degrees(rotation))
+            .font(.system(size: max(8, size * 0.038), weight: .bold))
+            .tracking(0.6)
+            .foregroundStyle(.white.opacity(0.52))
     }
 
     private func cornerLabel(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.86))
+            .font(.system(size: max(8, size * 0.038), weight: .semibold))
+            .foregroundStyle(.white.opacity(0.88))
             .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
     }
 }
 
@@ -381,18 +355,10 @@ private struct IntensityControl: View {
     @ObservedObject var camera: CameraEngine
 
     var body: some View {
-        VStack(spacing: 10) {
-            HStack {
-                Label("强度", systemImage: "slider.horizontal.3")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.92))
-
-                Spacer()
-
-                Text("\(Int((camera.style.intensity * 100).rounded()))%")
-                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.68))
-            }
+        HStack(spacing: 10) {
+            Text("强度")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.78))
 
             GeometryReader { proxy in
                 let width = proxy.size.width
@@ -401,25 +367,19 @@ private struct IntensityControl: View {
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(.white.opacity(0.16))
-                        .frame(height: 8)
+                        .frame(height: 6)
 
                     Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [.white.opacity(0.72), .white],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: max(8, width * progress), height: 8)
+                        .fill(.white)
+                        .frame(width: max(6, width * progress), height: 6)
 
                     Circle()
                         .fill(.white)
-                        .frame(width: 26, height: 26)
-                        .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
-                        .offset(x: max(0, min(width - 26, width * progress - 13)))
+                        .frame(width: 18, height: 18)
+                        .shadow(color: .black.opacity(0.24), radius: 4, y: 1)
+                        .offset(x: max(0, min(width - 18, width * progress - 9)))
                 }
-                .frame(height: 32)
+                .frame(height: 24)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
@@ -429,8 +389,14 @@ private struct IntensityControl: View {
                         }
                 )
             }
-            .frame(height: 32)
+            .frame(height: 24)
+
+            Text("\(Int((camera.style.intensity * 100).rounded()))%")
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .foregroundStyle(.white.opacity(0.62))
+                .frame(width: 32, alignment: .trailing)
         }
+        .frame(height: 26)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("调色强度")
         .accessibilityValue("\(Int((camera.style.intensity * 100).rounded()))%")

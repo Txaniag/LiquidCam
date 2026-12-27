@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <style>
+    html, body { margin: 0; width: 402px; height: 874px; overflow: hidden; background: #000; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", sans-serif; }
+    .screen { position: relative; width: 402px; height: 874px; overflow: hidden; background: #000; }
+
+    .preview { position: absolute; inset: 0; background:
+      radial-gradient(90% 60% at 18% 12%, #3b2f63 0%, transparent 62%),
+      radial-gradient(80% 55% at 88% 28%, #5b2a3c 0%, transparent 60%),
+      radial-gradient(110% 70% at 50% 100%, #101b33 0%, transparent 70%), #050507; }
+
+    .status { position: absolute; inset: 0 0 auto 0; height: 60px; color: #fff; font-weight: 600; }
+    .status .time { position: absolute; left: 34px; top: 18px; font-size: 15px; }
+    .status .island { position: absolute; left: 50%; top: 11px; width: 124px; height: 35px; margin-left: -62px; border-radius: 18px; background: #000; }
+    .status .battery { position: absolute; right: 30px; top: 20px; width: 25px; height: 12px; border: 1px solid #fff; border-radius: 3.5px; }
+    .status .battery::after { content: ""; position: absolute; left: 2px; top: 2px; width: 17px; height: 6px; border-radius: 1.5px; background: #fff; }
+
+    .pip { position: absolute; left: 16px; top: 112px; width: 108px; height: 144px; border-radius: 24px;
+      border: 2px solid rgba(255,255,255,0.92); background:
+      radial-gradient(70% 50% at 30% 24%, #6e4b45 0%, transparent 70%),
+      radial-gradient(90% 60% at 78% 72%, #2c3f52 0%, transparent 70%), #15100e; }
+
+    .toolbar { position: absolute; left: 16px; right: 16px; top: 56px; display: flex; align-items: center; justify-content: space-between; }
+    .glass { background: rgba(36,36,40,0.62); border: 1px solid rgba(255,255,255,0.12);
+      backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); color: #fff; }
+    .circle-btn { width: 44px; height: 44px; border-radius: 22px; display: grid; place-items: center; font-size: 17px; }
+    .pill { height: 40px; border-radius: 20px; display: flex; align-items: center; gap: 7px; padding: 0 14px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+
+    .overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.30); }
+
+    .sheet { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 30px 30px 0 0; padding: 8px 16px 20px;
+      background: rgba(24,24,27,0.90); border-top: 1px solid rgba(255,255,255,0.14); color: #fff;
+      backdrop-filter: blur(30px) saturate(160%); -webkit-backdrop-filter: blur(30px) saturate(160%);
+      box-shadow: 0 -10px 30px rgba(0,0,0,0.3); }
+    .grabber { width: 36px; height: 5px; margin: 0 auto; border-radius: 3px; background: rgba(255,255,255,0.42); }
+    .header { height: 32px; margin-top: 8px; display: flex; align-items: center; gap: 10px; }
+    .header h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+    .header .spacer { flex: 1; }
+    .reset { height: 32px; padding: 0 10px; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: rgba(255,255,255,0.78); }
+    .done { height: 32px; padding: 0 14px; border-radius: 16px; background: #fff; color: #000; display: grid; place-items: center; font-size: 13px; font-weight: 700; }
+
+    .presets { height: 58px; margin-top: 8px; display: flex; gap: 3px; justify-content: center; }
+    .preset { width: 46px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: rgba(255,255,255,0.62); }
+    .preset.active { color: #fff; }
+    .swatch { width: 38px; height: 38px; border-radius: 50%; border: 2.5px solid transparent; box-sizing: border-box; }
+    .preset.active .swatch { border-color: #fff; box-shadow: 0 0 16px rgba(255,255,255,0.24); }
+
+    .pad { position: relative; width: 244px; height: 244px; margin: 8px auto 0; border-radius: 24px; overflow: hidden; border: 1px solid rgba(255,255,255,0.34);
+      background:
+      radial-gradient(120% 120% at 0% 0%, #33b8fa 0%, transparent 58%),
+      radial-gradient(120% 120% at 100% 0%, #ff8c47 0%, transparent 58%),
+      radial-gradient(120% 120% at 0% 100%, #9eb3e0 0%, transparent 58%),
+      radial-gradient(120% 120% at 100% 100%, #d16e70 0%, transparent 58%), #b8c4dd; }
+    .pad .cross-h { position: absolute; left: 12px; right: 12px; top: 50%; height: 1px;
+      background: repeating-linear-gradient(90deg, rgba(255,255,255,0.22) 0 4px, transparent 4px 9px); }
+    .pad .cross-v { position: absolute; top: 12px; bottom: 12px; left: 50%; width: 1px;
+      background: repeating-linear-gradient(180deg, rgba(255,255,255,0.22) 0 4px, transparent 4px 9px); }
+    .pad .center { position: absolute; left: 50%; top: 50%; width: 15px; height: 15px; margin: -7.5px 0 0 -7.5px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.4); }
+    .pad .corner { position: absolute; font-size: 9px; font-weight: 700; color: rgba(255,255,255,0.88); text-shadow: 0 1px 3px rgba(0,0,0,0.35); }
+    .pad .axis { position: absolute; font-size: 9px; font-weight: 800; color: rgba(255,255,255,0.52); }
+    .pad .handle { position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%;
+      background: rgba(255,255,255,0.22); display: grid; place-items: center; }
+    .pad .handle .knob { width: 21px; height: 21px; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 4px 10px rgba(0,0,0,0.26); }
+    .pad .handle .knob i { width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid rgba(0,0,0,0.26); display: grid; place-items: center; }
+    .pad .handle .knob b { width: 4px; height: 4px; border-radius: 50%; background: rgba(0,0,0,0.7); }
+
+    .intensity { height: 26px; margin-top: 8px; display: flex; align-items: center; gap: 10px; }
+    .intensity .label { font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.78); }
+    .track { position: relative; flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.16); }
+    .track .fill { position: absolute; inset: 0 25% 0 0; border-radius: 3px; background: #fff; }
+    .track .thumb { position: absolute; left: 75%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.24); }
+    .intensity .value { width: 32px; text-align: right; font-size: 11px; font-weight: 700; color: rgba(255,255,255,0.62); }
+  </style>
+</head>
+<body>
+<div class="screen">
+  <div class="preview"></div>
+  <div class="pip"></div>
+
+  <div class="status"><div class="time">4:31</div><div class="island"></div><div class="battery"></div></div>
+  <div class="toolbar">
+    <div class="circle-btn glass">⚡</div>
+    <div class="pill glass">● 后置</div>
+    <div class="pill glass">◐ 自然</div>
+  </div>
+
+  <div class="overlay"></div>
+
+  <div class="sheet">
+    <div class="grabber"></div>
+    <div class="header">
+      <h1>摄影风格</h1>
+      <div class="spacer"></div>
+      <div class="reset">还原</div>
+      <div class="done">完成</div>
+    </div>
+
+    <div class="presets">
+      <div class="preset"><div class="swatch" style="background: linear-gradient(135deg,#ffb84d,#fa5c6b,#2ea3f5)"></div>鲜明</div>
+      <div class="preset active"><div class="swatch" style="background: linear-gradient(135deg,#f5e6cc,#bddbee,#8aad94)"></div>自然</div>
+      <div class="preset"><div class="swatch" style="background: linear-gradient(135deg,#ffd16b,#ff8042,#d14738)"></div>暖阳</div>
+      <div class="preset"><div class="swatch" style="background: linear-gradient(135deg,#9ef0f2,#42a8fa,#4c6beb)"></div>清透</div>
+      <div class="preset"><div class="swatch" style="background: linear-gradient(135deg,#f0dbf5,#f5b8c7,#c2d1eb)"></div>柔和</div>
+      <div class="preset"><div class="swatch" style="background: linear-gradient(135deg,#b8a361,#eb9447,#337a70)"></div>胶片</div>
+      <div class="preset"><div class="swatch" style="background: linear-gradient(135deg,#141416,#6b6b73,#e0e0e6)"></div>黑白</div>
+    </div>
+
+    <div class="pad">
+      <div class="cross-h"></div><div class="cross-v"></div><div class="center"></div>
+      <div class="corner" style="left: 66px; top: 10px;">清冷鲜明</div>
+      <div class="corner" style="right: 66px; top: 10px;">暖调鲜明</div>
+      <div class="corner" style="left: 66px; bottom: 10px;">清冷柔和</div>
+      <div class="corner" style="right: 66px; bottom: 10px;">暖调浓郁</div>
+      <div class="axis" style="left: 50%; top: 32px; transform: translateX(-50%);">浓郁</div>
+      <div class="axis" style="left: 50%; top: 200px; transform: translateX(-50%);">柔和</div>
+      <div class="axis" style="left: 7px; top: 50%; transform: translateY(-50%) rotate(-90deg);">清冷</div>
+      <div class="axis" style="right: 7px; top: 50%; transform: translateY(-50%) rotate(90deg);">暖调</div>
+      <div class="handle"><div class="knob"><i><b></b></i></div></div>
+    </div>
+
+    <div class="intensity">
+      <div class="label">强度</div>
+      <div class="track"><div class="fill"></div><div class="thumb"></div></div>
+      <div class="value">75%</div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
