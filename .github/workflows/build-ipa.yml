@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - "**/*.md"
+      - "design/**"
     tags:
       - "v*"
   workflow_dispatch:
@@ -64,6 +67,7 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/LiquidCam.xcarchive" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -78,23 +82,26 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ipa/Payload" dist
           cp -R "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/"
 
+          SHORT_SHA="${GITHUB_SHA::7}"
+          IPA_NAME="LiquidCam-unsigned-${SHORT_SHA}.ipa"
+
           (
             cd "$RUNNER_TEMP/ipa"
-            zip -qry "$GITHUB_WORKSPACE/dist/LiquidCam-unsigned.ipa" Payload
+            zip -qry "$GITHUB_WORKSPACE/dist/$IPA_NAME" Payload
           )
 
-          shasum -a 256 dist/LiquidCam-unsigned.ipa \
-            | awk '{print $1 "  LiquidCam-unsigned.ipa"}' \
-            > dist/LiquidCam-unsigned.ipa.sha256
+          shasum -a 256 "dist/$IPA_NAME" \
+            | awk -v name="$IPA_NAME" '{print $1 "  " name}' \
+            > "dist/$IPA_NAME.sha256"
 
-          cp "$RUNNER_TEMP/LiquidCam.xcarchive/Info.plist" dist/LiquidCam.xcarchive-Info.plist
+          cp "$RUNNER_TEMP/LiquidCam.xcarchive/Info.plist" "dist/LiquidCam-${SHORT_SHA}.xcarchive-Info.plist"
           ls -lh dist
-          cat dist/LiquidCam-unsigned.ipa.sha256
+          cat "dist/$IPA_NAME.sha256"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LiquidCam-unsigned-IPA
+          name: LiquidCam-unsigned-IPA-${{ github.sha }}
           path: dist/*
           if-no-files-found: error
           compression-level: 0
@@ -104,15 +111,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.0.0-unsigned"
-          TITLE="Liquid Cam v1.0.0（未签名 IPA）"
-          NOTES=$(cat <<'EOF'
-          Liquid Cam 是面向 iOS 26+ 的原生 SwiftUI 相机：
+          SHORT_SHA="${GITHUB_SHA::7}"
+          TAG="build-${SHORT_SHA}"
+          TITLE="Liquid Cam 构建 ${SHORT_SHA}（未签名 IPA）"
+          BUILD_TIME=$(date -u +"%Y-%m-%d %H:%M UTC")
 
+          NOTES=$(cat <<EOF
+          Liquid Cam 是面向 iOS 26+ 的原生 SwiftUI 相机。
+
+          - 构建时间：${BUILD_TIME}
+          - 提交：${GITHUB_SHA}
+          - 调色盘为贴底半屏面板，取景器保持可见
           - 前后双摄同拍（AVCaptureMultiCamSession，可拖动小窗）
-          - 实时摄影风格调色盘（7 个预设 + 色温/影调二维色盘 + 强度）
-          - Liquid Glass 界面
-          - 成片、后置原片、前置原片保存到「Liquid Cam」相册
+          - 摄影风格调色盘（7 个预设 + 色温/影调二维色盘 + 强度）
+          - Liquid Glass 界面，成片与前后原片存入「Liquid Cam」相册
 
           本 IPA 为未签名 ARM64 包，需使用自己的 Apple ID / 证书重签后安装。
           真机双摄能力由系统实时检测；不支持多摄的机型会自动锁定双摄入口。
@@ -121,10 +133,16 @@ jobs:
 
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --latest
           else
             gh release create "$TAG" dist/* \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
               --title "$TITLE" \
-              --notes "$NOTES"
+              --notes "$NOTES" \
+              --latest
           fi
