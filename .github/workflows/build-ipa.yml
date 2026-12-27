@@ -1,0 +1,130 @@
+name: Build Liquid Cam IPA
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: liquidcam-unsigned-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build unsigned IPA (iOS 26+)
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      PROJECT: LiquidCam.xcodeproj
+      SCHEME: LiquidCam
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          uname -m
+          xcode-select -p
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: |
+          xcodegen generate
+          xcodebuild -list -project "$PROJECT"
+
+      - name: Compile check for iOS Simulator
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            build | tee "$RUNNER_TEMP/simulator-build.log"
+
+      - name: Archive for iOS device (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/LiquidCam.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            archive | tee "$RUNNER_TEMP/archive.log"
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="$RUNNER_TEMP/LiquidCam.xcarchive/Products/Applications/LiquidCam.app"
+          test -d "$APP_PATH"
+
+          rm -rf "$RUNNER_TEMP/ipa"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" dist
+          cp -R "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/"
+
+          (
+            cd "$RUNNER_TEMP/ipa"
+            zip -qry "$GITHUB_WORKSPACE/dist/LiquidCam-unsigned.ipa" Payload
+          )
+
+          shasum -a 256 dist/LiquidCam-unsigned.ipa \
+            | awk '{print $1 "  LiquidCam-unsigned.ipa"}' \
+            > dist/LiquidCam-unsigned.ipa.sha256
+
+          cp "$RUNNER_TEMP/LiquidCam.xcarchive/Info.plist" dist/LiquidCam.xcarchive-Info.plist
+          ls -lh dist
+          cat dist/LiquidCam-unsigned.ipa.sha256
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiquidCam-unsigned-IPA
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.0-unsigned"
+          TITLE="Liquid Cam v1.0.0（未签名 IPA）"
+          NOTES=$(cat <<'EOF'
+          Liquid Cam 是面向 iOS 26+ 的原生 SwiftUI 相机：
+
+          - 前后双摄同拍（AVCaptureMultiCamSession，可拖动小窗）
+          - 实时摄影风格调色盘（7 个预设 + 色温/影调二维色盘 + 强度）
+          - Liquid Glass 界面
+          - 成片、后置原片、前置原片保存到「Liquid Cam」相册
+
+          本 IPA 为未签名 ARM64 包，需使用自己的 Apple ID / 证书重签后安装。
+          真机双摄能力由系统实时检测；不支持多摄的机型会自动锁定双摄入口。
+          EOF
+          )
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" dist/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "$TITLE" \
+              --notes "$NOTES"
+          fi
