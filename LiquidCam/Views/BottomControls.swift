@@ -106,9 +106,12 @@ struct ShutterButton: View {
         Button(action: action) {
             ZStack {
                 Circle()
-                    .fill(.clear)
+                    .fill(.white.opacity(0.16))
                     .frame(width: 88, height: 88)
-                    .glassEffect(.regular.tint(.black.opacity(0.12)), in: .circle)
+                    .overlay {
+                        Circle()
+                            .strokeBorder(.white.opacity(0.28), lineWidth: 1)
+                    }
 
                 Circle()
                     .strokeBorder(.white, lineWidth: 4)
@@ -117,12 +120,13 @@ struct ShutterButton: View {
                 Circle()
                     .fill(.white)
                     .frame(width: 62, height: 62)
+                    .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
                     .overlay {
                         if isCapturing {
                             ProgressView()
                                 .progressViewStyle(.circular)
                                 .tint(.black)
-                                .scaleEffect(1.15)
+                            .scaleEffect(1.15)
                         }
                     }
             }

@@ -52,6 +52,9 @@ struct CameraScreen: View {
         .preferredColorScheme(.dark)
         .onAppear {
             camera.prepare()
+            if ProcessInfo.processInfo.arguments.contains("--demo-palette") {
+                showStyleSheet = true
+            }
         }
         .onDisappear {
             toastTask?.cancel()

@@ -103,13 +103,18 @@ jobs:
           sleep 6
           xcrun simctl io "$SIMULATOR_UDID" screenshot "$RUNNER_TEMP/simulator-smoke.png"
           xcrun simctl terminate "$SIMULATOR_UDID" com.txaniag.liquidcam || true
+
+          xcrun simctl launch "$SIMULATOR_UDID" com.txaniag.liquidcam --demo-palette
+          sleep 4
+          xcrun simctl io "$SIMULATOR_UDID" screenshot "$RUNNER_TEMP/simulator-palette.png"
+          xcrun simctl terminate "$SIMULATOR_UDID" com.txaniag.liquidcam || true
           xcrun simctl shutdown "$SIMULATOR_UDID" || true
 
       - name: Upload simulator screenshot
         uses: actions/upload-artifact@v4
         with:
           name: LiquidCam-simulator-smoke
-          path: ${{ runner.temp }}/simulator-smoke.png
+          path: ${{ runner.temp }}/simulator-*.png
           if-no-files-found: error
           retention-days: 14
 
